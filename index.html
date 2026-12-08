@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COASTAL CITY - Open World</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;font-family:Arial;background:#87c7e8}
+canvas{display:block}
+#hud{position:fixed;top:12px;left:12px;color:white;
+font-weight:bold;text-shadow:0 2px 5px black;pointer-events:none}
+#mission{margin-top:15px;background:#17232ddd;padding:12px;
+border-left:4px solid yellow;border-radius:5px}
+#controls{position:fixed;bottom:25px;left:15px;right:15px;
+display:flex;justify-content:space-between;pointer-events:none}
+button{width:75px;height:75px;border-radius:50%;
+background:#172b3ddd;color:white;border:2px solid white;
+font-weight:bold;pointer-events:auto;touch-action:none}
+#right{display:flex;gap:12px;align-items:end}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <h2>COASTAL CITY</h2>
+  <div id="mission">MISSION 01<br>Reach the yellow marker</div>
+  <p id="status">WALKING</p>
+</div>
+
+<div id="controls">
+  <button id="left">LEFT</button>
+  <div id="right">
+    <button id="enter">CAR</button>
+    <button id="gas">GO</button>
+    <button id="brake">BACK</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87c7e8);
+scene.fog = new THREE.Fog(0x87c7e8,100,400);
+
+const camera = new THREE.PerspectiveCamera(
+70,innerWidth/innerHeight,0.1,700
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x536044,2));
+
+const sunlight = new THREE.DirectionalLight(0xffffff,2);
+sunlight.position.set(-80,120,80);
+sunlight.castShadow=true;
+scene.add(sunlight);
+
+function material(color){
+return new THREE.MeshStandardMaterial({color});
+}
+
+// Ground
+const ground = new THREE.Mesh(
+new THREE.PlaneGeometry(500,500),
+material(0x65975c)
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-0.1;
+ground.receiveShadow=true;
+scene.add(ground);
+
+// Ocean
+const ocean = new THREE.Mesh(
+new THREE.PlaneGeometry(500,150),
+material(0x168bbd)
+);
+ocean.rotation.x=-Math.PI/2;
+ocean.position.set(0,0,-180);
+scene.add(ocean);
+
+// Roads
+function makeRoad(x,z,w,d){
+const road=new THREE.Mesh(
+new THREE.BoxGeometry(w,.08,d),
+material(0x30343a)
+);
+road.position.set(x,0,z);
+scene.add(road);
+}
+
+for(let z=-100;z<=100;z+=50){
+makeRoad(0,z,350,12);
+}
+
+for(let x=-150;x<=150;x+=60){
+makeRoad(x,0,12,250);
+}
+
+// Buildings
+let seed=123;
+function random(){
+seed=(seed*1664525+1013904223)>>>0;
+return seed/4294967296;
+}
+
+const colors=[
+0xb9c4cc,0xd8bda0,0x9cabb7,
+0xd0d0c8,0x9aafa0
+];
+
+for(let x=-150;x<=150;x+=30){
+for(let z=-100;z<=100;z+=30){
+
+if(Math.abs(x%60)<15 || Math.abs(z%50)<15)
+continue;
+
+const h=12+random()*35;
+const w=12+random()*10;
+
+const building=new THREE.Mesh(
+new THREE.BoxGeometry(w,h,15),
+material(colors[Math.floor(random()*colors.length)])
+);
+
+building.position.set(x,h/2,z);
+building.castShadow=true;
+building.receiveShadow=true;
+scene.add(building);
+
+}
+}
+
+// Trees
+function makeTree(x,z){
+
+const trunk=new THREE.Mesh(
+new THREE.CylinderGeometry(.3,.5,5,8),
+material(0x795436)
+);
+trunk.position.set(x,2.5,z);
+scene.add(trunk);
+
+const leaves=new THREE.Mesh(
+new THREE.ConeGeometry(2.5,6,8),
+material(0x247447)
+);
+leaves.position.set(x,6,z);
+scene.add(leaves);
+
+}
+
+for(let x=-170;x<=170;x+=25){
+makeTree(x,-110);
+makeTree(x,120);
+}
+
+// Player
+const player=new THREE.Group();
+
+const body=new THREE.Mesh(
+new THREE.CapsuleGeometry(.55,1,4,8),
+material(0x2365ad)
+);
+body.position.y=1.2;
+player.add(body);
+
+const head=new THREE.Mesh(
+new THREE.SphereGeometry(.38,16,12),
+material(0xc9916c)
+);
+head.position.y=2.25;
+player.add(head);
+
+player.position.set(0,0,25);
+scene.add(player);
+
+// Car
+const car=new THREE.Group();
+
+const carBody=new THREE.Mesh(
+new THREE.BoxGeometry(2.3,.8,4.2),
+material(0xc73535)
+);
+carBody.position.y=.8;
+car.add(carBody);
+
+const cabin=new THREE.Mesh(
+new THREE.BoxGeometry(1.7,.8,2),
+material(0x8fc4d8)
+);
+cabin.position.set(0,1.5,0);
+car.add(cabin);
+
+for(const x of [-1.2,1.2]){
+for(const z of [-1.3,1.3]){
+const wheel=new THREE.Mesh(
+new THREE.CylinderGeometry(.4,.4,.3,16),
+material(0x151515)
+);
+wheel.rotation.z=Math.PI/2;
+wheel.position.set(x,.4,z);
+car.add(wheel);
+}
+}
+
+car.position.set(5,0,25);
+scene.add(car);
+
+// Mission marker
+const marker=new THREE.Mesh(
+new THREE.TorusGeometry(3,.35,8,32),
+new THREE.MeshBasicMaterial({color:0xffd400})
+);
+marker.rotation.x=Math.PI/2;
+marker.position.set(90,.4,-65);
+scene.add(marker);
+
+// Controls
+const keys={};
+let inCar=false;
+let speed=0;
+let heading=0;
+let left=false;
+let gas=false;
+let brake=false;
+
+addEventListener('keydown',e=>{
+keys[e.key.toLowerCase()]=true;
+if(e.key.toLowerCase()==='e')toggleCar();
+});
+
+addEventListener('keyup',e=>{
+keys[e.key.toLowerCase()]=false;
+});
+
+function holdButton(id,callback){
+const button=document.getElementById(id);
+button.addEventListener('pointerdown',e=>{
+e.preventDefault();
+callback(true);
+});
+button.addEventListener('pointerup',()=>callback(false));
+button.addEventListener('pointercancel',()=>callback(false));
+button.addEventListener('pointerleave',()=>callback(false));
+}
+
+holdButton('left',v=>left=v);
+holdButton('gas',v=>gas=v);
+holdButton('brake',v=>brake=v);
+
+document.getElementById('enter').onclick=toggleCar;
+
+function toggleCar(){
+if(!inCar && player.position.distanceTo(car.position)<5){
+inCar=true;
+player.visible=false;
+document.getElementById('status').textContent='DRIVING';
+}else if(inCar){
+inCar=false;
+player.visible=true;
+player.position.copy(car.position);
+player.position.x+=2;
+document.getElementById('status').textContent='WALKING';
+}
+}
+
+const clock=new THREE.Clock();
+
+function update(){
+
+const dt=Math.min(clock.getDelta(),.04);
+
+if(inCar){
+
+const forward=keys.w||gas;
+const reverse=keys.s||brake;
+
+if(forward)speed+=20*dt;
+if(reverse)speed-=25*dt;
+
+speed*=.985;
+speed=THREE.MathUtils.clamp(speed,-12,30);
+
+if(left || keys.a)heading+=dt*1.8;
+if(keys.d)heading-=dt*1.8;
+
+car.rotation.y=heading;
+
+car.position.x+=Math.sin(heading)*speed*dt;
+car.position.z+=Math.cos(heading)*speed*dt;
+
+}else{
+
+const moveForward=keys.w||keys.arrowup;
+const moveBack=keys.s||keys.arrowdown;
+const moveLeft=keys.a||keys.arrowleft;
+const moveRight=keys.d||keys.arrowright;
+
+if(moveForward)player.position.z-=5*dt;
+if(moveBack)player.position.z+=5*dt;
+if(moveLeft)player.position.x-=5*dt;
+if(moveRight)player.position.x+=5*dt;
+
+if(moveForward || moveBack || moveLeft || moveRight){
+player.rotation.y=Math.atan2(
+player.position.x-car.position.x,
+player.position.z-car.position.z
+);
+}
+
+}
+
+// Keep player and car inside the map
+const target=inCar?car:player;
+target.position.x=THREE.MathUtils.clamp(target.position.x,-180,180);
+target.position.z=THREE.MathUtils.clamp(target.position.z,-130,140);
+
+// Camera
+const focus=inCar?car.position:player.position;
+
+const offset=new THREE.Vector3(
+Math.sin(heading)*-9,
+6,
+Math.cos(heading)*-9
+);
+
+const desired=focus.clone().add(offset);
+
+camera.position.lerp(desired,.08);
+camera.lookAt(focus.x,focus.y+1,focus.z);
+
+// Mission
+marker.rotation.z+=dt;
+
+if(focus.distanceTo(marker.position)<6){
+document.getElementById('mission').innerHTML=
+'MISSION COMPLETE!<br>Explore the city!';
+}
+
+renderer.render(scene,camera);
+requestAnimationFrame(update);
+}
+
+update();
+
+addEventListener('resize',()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+
+</script>
+</body>
+</html>
